@@ -1,139 +1,106 @@
 <template>
-  <app-layout>
+  <app-layout title="Quadros">
     <div class="boards-view">
-      <!-- Header -->
       <div class="boards-header">
-        <div class="header-left">
-          <h1>Meus Quadros</h1>
-          <p class="subtitle">Gerencie seus quadros e tarefas</p>
+        <div>
+          <h1>Meus quadros</h1>
+          <p class="subtitle">Organize tarefas em listas e cards</p>
         </div>
-        <button class="btn-primary" @click="showCreateBoardModal = true">
+        <button class="btn-primary" @click="showCreate = true">
           <i class="fas fa-plus"></i>
-          Novo Quadro
+          Novo quadro
         </button>
       </div>
 
-      <!-- Boards Grid -->
+      <p v-if="error" class="alert">{{ error }}</p>
+      <p v-else-if="loading" class="muted">Carregando…</p>
+      <p v-else-if="boards.length === 0" class="muted">Nenhum quadro ainda. Crie o primeiro.</p>
+
       <div class="boards-grid">
         <div v-for="board in boards" :key="board.id" class="board-card" @click="openBoard(board)">
           <div class="board-card-header">
-            <h3>{{ board.name }}</h3>
-            <div class="board-actions">
-              <button class="btn-icon" @click.stop="editBoard(board)">
-                <i class="fas fa-ellipsis-v"></i>
-              </button>
-            </div>
+            <h3>{{ board.title }}</h3>
+            <button class="btn-icon" title="Excluir quadro" @click.stop="removeBoard(board)">
+              <i class="fas fa-trash"></i>
+            </button>
           </div>
-          <p class="board-description">{{ board.description }}</p>
-          <div class="board-stats">
-            <div class="stat">
-              <i class="fas fa-list-check"></i>
-              <span>{{ board.totalTasks }} tarefas</span>
-            </div>
-            <div class="stat">
-              <i class="fas fa-users"></i>
-              <span>{{ board.members }} membros</span>
-            </div>
-          </div>
+          <p v-if="board.createdAt" class="muted">Criado em {{ formatDate(board.createdAt) }}</p>
         </div>
       </div>
 
-      <!-- Create Board Modal -->
-      <modal v-if="showCreateBoardModal" @close="showCreateBoardModal = false">
-        <template #header>
-          <h2>Criar Novo Quadro</h2>
-        </template>
-        <template #default>
-          <form @submit.prevent="createBoard" class="board-form">
-            <div class="form-group">
-              <label for="boardName">Nome do Quadro</label>
-              <input
-                type="text"
-                id="boardName"
-                v-model="newBoard.name"
-                placeholder="Digite o nome do quadro"
-                required
-              />
-            </div>
-            <div class="form-group">
-              <label for="boardDescription">Descrição</label>
-              <textarea
-                id="boardDescription"
-                v-model="newBoard.description"
-                placeholder="Digite uma descrição para o quadro"
-                rows="3"
-              ></textarea>
-            </div>
-          </form>
-        </template>
+      <modal v-model="showCreate" title="Novo quadro">
+        <form class="form" @submit.prevent="createBoard">
+          <div class="form-group">
+            <label for="boardTitle">Título</label>
+            <input id="boardTitle" v-model.trim="newTitle" minlength="3" maxlength="100" required autofocus />
+          </div>
+        </form>
         <template #footer>
-          <button class="btn-secondary" @click="showCreateBoardModal = false">Cancelar</button>
-          <button class="btn-primary" @click="createBoard">Criar Quadro</button>
+          <button class="btn-secondary" @click="showCreate = false">Cancelar</button>
+          <button class="btn-primary" :disabled="newTitle.length < 3" @click="createBoard">Criar</button>
         </template>
       </modal>
     </div>
   </app-layout>
 </template>
 
-<script>
+<script setup>
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Modal from '@/components/common/Modal.vue'
+import { boardsApi } from '@/api/client'
 
-export default {
-  name: 'BoardsView',
-  components: {
-    AppLayout,
-    Modal
-  },
-  data() {
-    return {
-      boards: [],
-      showCreateBoardModal: false,
-      newBoard: {
-        name: '',
-        description: ''
-      }
-    }
-  },
-  methods: {
-    async fetchBoards() {
-      try {
-        const response = await fetch('http://localhost:8081/kanban-lite-api/boards')
-        this.boards = await response.json()
-      } catch (error) {
-        console.error('Erro ao carregar quadros:', error)
-      }
-    },
-    async createBoard() {
-      try {
-        const response = await fetch('http://localhost:8081/kanban-lite-api/boards', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(this.newBoard)
-        })
-        
-        if (response.ok) {
-          this.showCreateBoardModal = false
-          this.newBoard = { name: '', description: '' }
-          await this.fetchBoards()
-        }
-      } catch (error) {
-        console.error('Erro ao criar quadro:', error)
-      }
-    },
-    openBoard(board) {
-      this.$router.push(`/boards/${board.id}`)
-    },
-    editBoard(board) {
-      // Implementar edição do quadro
-    }
-  },
-  mounted() {
-    this.fetchBoards()
+const router = useRouter()
+const boards = ref([])
+const loading = ref(false)
+const error = ref('')
+const showCreate = ref(false)
+const newTitle = ref('')
+
+async function fetchBoards() {
+  loading.value = true
+  error.value = ''
+  try {
+    boards.value = await boardsApi.list()
+  } catch (e) {
+    error.value = `Não foi possível carregar os quadros: ${e.message}`
+  } finally {
+    loading.value = false
   }
 }
+
+async function createBoard() {
+  if (newTitle.value.length < 3) return
+  try {
+    const board = await boardsApi.create(newTitle.value)
+    boards.value.push(board)
+    showCreate.value = false
+    newTitle.value = ''
+  } catch (e) {
+    error.value = `Não foi possível criar o quadro: ${e.message}`
+  }
+}
+
+async function removeBoard(board) {
+  if (!confirm(`Excluir o quadro "${board.title}" e todo o seu conteúdo?`)) return
+  try {
+    await boardsApi.remove(board.id)
+    boards.value = boards.value.filter((b) => b.id !== board.id)
+  } catch (e) {
+    error.value = `Não foi possível excluir o quadro: ${e.message}`
+  }
+}
+
+function openBoard(board) {
+  router.push({ name: 'board', params: { id: board.id } })
+}
+
+function formatDate(value) {
+  return new Date(value).toLocaleDateString('pt-BR')
+}
+
+onMounted(fetchBoards)
 </script>
 
 <style scoped>
@@ -149,39 +116,19 @@ export default {
   margin-bottom: 2rem;
 }
 
-.header-left h1 {
+.boards-header h1 {
   font-size: 1.875rem;
   font-weight: 600;
-  color: #1f2937;
-  margin: 0;
 }
 
 .subtitle {
   color: #6b7280;
-  margin: 0.5rem 0 0;
-}
-
-.btn-primary {
-  background-color: #3b82f6;
-  color: white;
-  padding: 0.75rem 1.5rem;
-  border-radius: 0.5rem;
-  border: none;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.btn-primary:hover {
-  background-color: #2563eb;
+  margin-top: 0.5rem;
 }
 
 .boards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 1.5rem;
 }
 
@@ -203,79 +150,11 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
 }
 
 .board-card-header h3 {
   font-size: 1.25rem;
   font-weight: 600;
-  color: #1f2937;
-  margin: 0;
 }
-
-.board-description {
-  color: #6b7280;
-  margin-bottom: 1.5rem;
-  line-height: 1.5;
-}
-
-.board-stats {
-  display: flex;
-  gap: 1rem;
-}
-
-.stat {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: #6b7280;
-  font-size: 0.875rem;
-}
-
-.board-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.form-group label {
-  font-weight: 500;
-  color: #374151;
-}
-
-.form-group input,
-.form-group textarea {
-  padding: 0.75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 0.5rem;
-  font-size: 1rem;
-}
-
-.form-group input:focus,
-.form-group textarea:focus {
-  outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-}
-
-.btn-secondary {
-  background-color: #f3f4f6;
-  color: #374151;
-  padding: 0.75rem 1.5rem;
-  border-radius: 0.5rem;
-  border: none;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.btn-secondary:hover {
-  background-color: #e5e7eb;
-}
-</style> 
+</style>
