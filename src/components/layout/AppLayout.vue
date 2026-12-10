@@ -20,18 +20,7 @@
         <div class="header-left">
           <h2>{{ title }}</h2>
         </div>
-        <div class="header-right">
-          <button class="btn-icon">
-            <i class="fas fa-bell"></i>
-          </button>
-          <button class="btn-icon">
-            <i class="fas fa-cog"></i>
-          </button>
-          <div class="user-menu">
-            <img src="https://ui-avatars.com/api/?name=User&background=3b82f6&color=fff" alt="User" class="avatar" />
-            <span>User</span>
-          </div>
-        </div>
+        <slot name="actions"></slot>
       </header>
       <main class="content">
         <slot></slot>
@@ -46,7 +35,7 @@ export default {
   props: {
     title: {
       type: String,
-      required: true
+      default: ''
     }
   },
   data() {
@@ -174,31 +163,9 @@ export default {
   margin: 0;
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
 
-.user-menu {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem;
-  border-radius: 0.5rem;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
 
-.user-menu:hover {
-  background-color: #f3f4f6;
-}
 
-.avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-}
 
 .content {
   flex: 1;
